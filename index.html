@@ -5,28 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mes ambiances</title>
 <style>
-:root{--bg:#f3f4fb;--card:#fff;--ink:#1c1b3a;--soft:#66658a;--c:#5b4bd6;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#141329;--card:#211f3d;--ink:#eeedff;--soft:#a9a7cf}}
+:root{--bg:#0f0d1f;--card:#1d1a35;--ink:#f4f2ff;--soft:#aaa6cc;--c:#7c5cff;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:16px 16px 190px}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;background:radial-gradient(120% 55% at 50% 0,color-mix(in srgb,var(--c) 45%,transparent),transparent) var(--bg);padding:calc(16px + env(safe-area-inset-top)) 16px 230px}
 main{max-width:640px;margin:auto}
-h1{font:700 2rem Georgia,serif;margin:8px 0 16px}
-h2{font-size:1.2rem;margin:20px 0 8px}
-button,.btn,select{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--card);color:var(--ink);cursor:pointer}
-:focus-visible{outline:3px solid var(--c)}
-.primary{background:var(--c);color:#fff}
+h1{font-size:2.2rem;letter-spacing:-.03em;margin:8px 0 20px}
+h2{font-size:1.4rem;margin:24px 0 10px}
+button,.btn,select{font:inherit;border:0;border-radius:999px;padding:11px 16px;background:#ffffff14;color:var(--ink);cursor:pointer}
+button:active,.btn:active{transform:scale(.96)}
+:focus-visible{outline:3px solid #fff}
+.primary{background:var(--c);color:#fff;font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#tabs button{border-bottom:5px solid var(--k)}
-#tabs button[aria-pressed=true]{background:var(--k);color:#fff}
+#tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#tabs button{border-radius:18px;min-height:78px;text-align:left;font-weight:700;display:flex;align-items:flex-end;color:#fff;background:linear-gradient(135deg,var(--k),color-mix(in srgb,var(--k) 45%,#000))}
+#tabs button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #fff}
 ul{list-style:none;padding:0}
-li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:10px;margin:6px 0;padding:4px}
-li .t{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
-li.on{box-shadow:inset 5px 0 var(--c)}
-li select{width:52px;padding:8px}
-#player{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0003;text-align:center}
-#player .row{justify-content:center}
-#seek{width:100%;max-width:640px;accent-color:var(--c)}
-[aria-pressed=true]{background:var(--c);color:#fff}
+ul p{color:var(--soft)}
+li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:16px;margin:8px 0;padding:8px}
+li::before{content:"♪";flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:1.3rem;background:var(--c)}
+li .t{flex:1;min-width:0;text-align:left;background:none;border-radius:8px;padding:8px 4px;overflow-wrap:anywhere}
+li.on{background:color-mix(in srgb,var(--c) 30%,var(--card))}
+li select{width:48px;padding:8px}
+#player{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:640px;margin:auto;background:#24203fee;backdrop-filter:blur(16px);border-radius:28px;padding:14px;text-align:center;box-shadow:0 8px 30px #000a}
+#player .row{justify-content:center;gap:6px;flex-wrap:nowrap}
+#now{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#seek{width:100%;accent-color:var(--c);margin:10px 0}
+#play{width:58px;height:58px;padding:0;font-size:1.4rem;flex:none}
+#shuf,#rep{font-size:.8rem;padding:10px}
+[aria-pressed=true]{background:var(--c)}
+[hidden]{display:none!important}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -58,7 +65,7 @@ li select{width:52px;padding:8px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const colors=['#d9480f','#7048c8','#b7791f','#1971c2','#c2255c','#2b8a3e'];
+const colors=['#6741d9','#d9480f','#b7791f','#1971c2','#c2255c','#2b8a3e'];
 let db,tracks=[],lists=['Sport','Worship gospel','Louange','Adoration','Fête'].map((n,i)=>({id:'p'+i,name:n,ids:[]}));
 let view='all',queue=[],cur=null,url;
 const audio=new Audio();
@@ -72,6 +79,7 @@ const shown=()=>current()?current().ids.map(i=>tracks.find(t=>t.id===i)).filter(
 function el(tag,text,fn,label){const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;if(label)e.setAttribute('aria-label',label);return e}
 
 function render(){
+  document.body.style.setProperty('--c',colors[Math.max(0,lists.findIndex(l=>l.id===view)+1)%colors.length]);
   const all=[{id:'all',name:'Toutes les musiques'},...lists];
   $('tabs').replaceChildren(...all.map((l,i)=>{const b=el('button',l.name,()=>{view=l.id;render()});b.style.setProperty('--k',colors[i%colors.length]);b.setAttribute('aria-pressed',l.id===view);return b}));
   const p=current();
