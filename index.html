@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes ambiances</title>
+<style>
+:root{--bg:#f3f4fb;--card:#fff;--ink:#1c1b3a;--soft:#66658a;--c:#5b4bd6;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#141329;--card:#211f3d;--ink:#eeedff;--soft:#a9a7cf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:16px 16px 190px}
+main{max-width:640px;margin:auto}
+h1{font:700 2rem Georgia,serif;margin:8px 0 16px}
+h2{font-size:1.2rem;margin:20px 0 8px}
+button,.btn,select{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--card);color:var(--ink);cursor:pointer}
+:focus-visible{outline:3px solid var(--c)}
+.primary{background:var(--c);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#tabs button{border-bottom:5px solid var(--k)}
+#tabs button[aria-pressed=true]{background:var(--k);color:#fff}
+ul{list-style:none;padding:0}
+li{display:flex;gap:6px;align-items:center;background:var(--card);border-radius:10px;margin:6px 0;padding:4px}
+li .t{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+li.on{box-shadow:inset 5px 0 var(--c)}
+li select{width:52px;padding:8px}
+#player{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0003;text-align:center}
+#player .row{justify-content:center}
+#seek{width:100%;max-width:640px;accent-color:var(--c)}
+[aria-pressed=true]{background:var(--c);color:#fff}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#5b4bd6">
+</head>
+<body>
+<main>
+<h1>Mes ambiances</h1>
+<div class="row" id="tabs"></div>
+<div class="row" style="margin-top:12px">
+<label class="btn primary">Ajouter des musiques<input id="files" type="file" multiple hidden></label>
+<button id="new">Nouvelle playlist</button>
+</div>
+<p id="msg" role="status"></p>
+<h2 id="name"></h2>
+<div class="row" id="tools"><button id="ren">Renommer</button><button id="del">Supprimer la playlist</button></div>
+<ul id="list"></ul>
+</main>
+<div id="player">
+<div id="now">Choisissez un titre</div>
+<input id="seek" type="range" min="0" max="100" value="0" aria-label="Position dans le titre">
+<div class="row">
+<button id="shuf" aria-pressed="false">Aléatoire</button>
+<button id="prev" aria-label="Précédent">⏮</button>
+<button id="play" class="primary" aria-label="Lecture ou pause">▶</button>
+<button id="next" aria-label="Suivant">⏭</button>
+<button id="rep" aria-pressed="false">Répéter</button>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const colors=['#d9480f','#7048c8','#b7791f','#1971c2','#c2255c','#2b8a3e'];
+let db,tracks=[],lists=['Sport','Worship gospel','Louange','Adoration','Fête'].map((n,i)=>({id:'p'+i,name:n,ids:[]}));
+let view='all',queue=[],cur=null,url;
+const audio=new Audio();
+
+function req(store,mode,fn){return new Promise((ok,no)=>{const t=db.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+const fail=()=>$('msg').textContent='Enregistrement impossible : vérifiez l’espace libre et évitez la navigation privée.';
+const save=()=>db&&req('meta','readwrite',s=>s.put(lists,'lists')).catch(fail);
+const current=()=>lists.find(l=>l.id===view);
+const shown=()=>current()?current().ids.map(i=>tracks.find(t=>t.id===i)).filter(Boolean):tracks;
+
+function el(tag,text,fn,label){const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;if(label)e.setAttribute('aria-label',label);return e}
+
+function render(){
+  const all=[{id:'all',name:'Toutes les musiques'},...lists];
+  $('tabs').replaceChildren(...all.map((l,i)=>{const b=el('button',l.name,()=>{view=l.id;render()});b.style.setProperty('--k',colors[i%colors.length]);b.setAttribute('aria-pressed',l.id===view);return b}));
+  const p=current();
+  $('name').textContent=p?p.name:'Toutes les musiques';
+  $('tools').hidden=!p;
+  const items=shown().map(t=>{
+    const li=el('li','');if(t.id===cur)li.className='on';
+    const b=el('button',t.name,()=>{queue=shown().map(x=>x.id);start(t.id)});b.className='t';li.append(b);
+    if(p){
+      li.append(el('button','↑',()=>{const i=p.ids.indexOf(t.id);if(i>0){[p.ids[i-1],p.ids[i]]=[p.ids[i],p.ids[i-1]];save();render()}},'Monter'),
+        el('button','✕',()=>{p.ids=p.ids.filter(x=>x!==t.id);save();render()},'Retirer de la playlist'));
+    }else{
+      const s=el('select','',null,'Ajouter à une playlist');
+      s.add(new Option('＋',''));lists.forEach(l=>s.add(new Option(l.name,l.id)));
+      s.onchange=()=>{const l=lists.find(x=>x.id===s.value);if(l&&!l.ids.includes(t.id)){l.ids.push(t.id);save()}$('msg').textContent='Ajouté à '+l.name;s.value=''};
+      li.append(s,el('button','✕',()=>remove(t),'Supprimer de l’application'));
+    }
+    return li});
+  $('list').replaceChildren(...items);
+  if(!items.length)$('list').append(el('p',p?'Playlist vide. Ouvrez « Toutes les musiques » puis touchez ＋ à côté d’un titre.':'Touchez « Ajouter des musiques » pour choisir vos fichiers audio.'));
+}
+
+async function remove(t){
+  if(!confirm('Supprimer « '+t.name+' » de l’application ?'))return;
+  try{await req('tracks','readwrite',s=>s.delete(t.id))}catch{return fail()}
+  tracks=tracks.filter(x=>x!==t);lists.forEach(l=>l.ids=l.ids.filter(x=>x!==t.id));
+  if(cur===t.id){audio.pause();audio.removeAttribute('src');cur=null;$('now').textContent='Choisissez un titre'}
+  save();render();
+}
+
+$('files').onchange=async e=>{
+  const p=current();
+  for(const f of [...e.target.files]){
+    const t={id:Date.now()+'-'+Math.random().toString(36).slice(2),name:f.name.replace(/\.[^.]+$/,''),blob:f};
+    try{if(db)await req('tracks','readwrite',s=>s.put(t))}catch{fail();break}
+    tracks.push(t);if(p)p.ids.push(t.id);
+  }
+  e.target.value='';save();render();
+};
+$('new').onclick=()=>{const n=prompt('Nom de la playlist')?.trim();if(!n)return;view='p'+Date.now();lists.push({id:view,name:n,ids:[]});save();render()};
+$('ren').onclick=()=>{const p=current(),n=prompt('Nouveau nom',p.name)?.trim();if(n){p.name=n;save();render()}};
+$('del').onclick=()=>{if(confirm('Supprimer cette playlist ? Les musiques restent dans l’application.')){lists=lists.filter(l=>l.id!==view);view='all';save();render()}};
+
+function start(id){
+  const t=tracks.find(x=>x.id===id);if(!t)return;
+  cur=id;if(url)URL.revokeObjectURL(url);
+  audio.src=url=URL.createObjectURL(t.blob);
+  audio.play().catch(()=>{});
+  $('now').textContent=t.name;
+  if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.name});
+  render();
+}
+function step(d,auto){
+  queue=queue.filter(i=>tracks.some(t=>t.id===i));
+  if(!queue.length)return;
+  let i=queue.indexOf(cur)+d;
+  if($('shuf').ariaPressed==='true'&&queue.length>1){do i=Math.floor(Math.random()*queue.length);while(queue[i]===cur)}
+  else if(auto&&i>=queue.length&&$('rep').ariaPressed!=='true')return;
+  start(queue[(i+queue.length)%queue.length]);
+}
+$('play').onclick=()=>{if(!cur){queue=shown().map(t=>t.id);if(queue[0])start(queue[0])}else audio.paused?audio.play():audio.pause()};
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+for(const id of ['shuf','rep'])$(id).onclick=e=>e.target.setAttribute('aria-pressed',e.target.ariaPressed!=='true');
+audio.onended=()=>step(1,true);
+audio.onplay=()=>$('play').textContent='⏸';
+audio.onpause=()=>$('play').textContent='▶';
+audio.onerror=()=>$('now').textContent='Ce format audio ne peut pas être lu ici.';
+audio.ontimeupdate=()=>$('seek').value=audio.currentTime/audio.duration*100||0;
+$('seek').oninput=e=>{if(audio.duration)audio.currentTime=e.target.value/100*audio.duration};
+if('mediaSession'in navigator){
+  navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1));
+  navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));
+}
+
+(async()=>{
+  try{
+    db=await new Promise((ok,no)=>{const r=indexedDB.open('mes-ambiances',1);r.onupgradeneeded=()=>{r.result.createObjectStore('tracks',{keyPath:'id'});r.result.createObjectStore('meta')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+    tracks=await req('tracks','readonly',s=>s.getAll());
+    lists=await req('meta','readonly',s=>s.get('lists'))||lists;
+    navigator.storage?.persist?.();
+  }catch{fail()}
+  render();
+})();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
